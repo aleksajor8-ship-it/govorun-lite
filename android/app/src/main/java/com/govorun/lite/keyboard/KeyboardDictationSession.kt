@@ -300,7 +300,8 @@ internal class KeyboardDictationSession(
     }
 
     private fun accept(session: KeyboardDictationCapture, text: String) {
-        val fragment = session.transcript.accept(text) ?: return
+        val cleaned = session.streamCleaner.accept(text) ?: return
+        val fragment = session.transcript.accept(cleaned) ?: return
         queueDelivery(session) { stream(session, session.marker.accept(fragment)) }
     }
 
@@ -319,6 +320,11 @@ internal class KeyboardDictationSession(
         try {
             session.streamingDelivery?.join()
             if (!hadText || current !== session) return
+            session.streamCleaner.finish()?.let { tail ->
+                session.transcript.accept(tail)?.let { fragment ->
+                    stream(session, session.marker.accept(fragment))
+                }
+            }
             val finalText = session.transcript.complete()
             if (session.streaming) {
                 finalText?.let { stream(session, session.marker.accept(it)) }

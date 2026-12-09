@@ -19,6 +19,7 @@ internal class KeyboardDictationCapture(
     val streaming = mode == StylizationInputMode.AUTO
     val canChangeStyle get() = styleEligible && !streaming
     val transcript = TranscriptDeliverySession(deferred = !streaming)
+    val streamCleaner = com.govorun.lite.service.TranscriptTextCleaner.Streaming()
     val timing = if (privateField) null else DictationTiming()
     var streamingRecognitionMillis = 0L
     var streamingInsertionNanos = 0L

@@ -34,17 +34,18 @@ internal class StylizedTextDelivery(
         rememberOnInsertionFailure: Boolean = false,
     ) = collectAttempt {
         currentCoroutineContext().ensureActive()
-        val original = applyDictionary(text)
+        val original = TranscriptTextCleaner.clean(applyDictionary(text))
         if (original.isEmpty()) return@collectAttempt
         timing?.process(original)
         val result = if (plain) StylizationResult(original, skipReason = StylizationSkipReason.STYLIZATION_DISABLED)
             else safelyProcess(original, inputMode, packageName)
-        timing?.result(result.text.length)
+        val cleanedResult = TranscriptTextCleaner.clean(result.text)
+        timing?.result(cleanedResult.length)
         val marker = if (appendVoiceMarker) voiceMarkerMode() else "off"
-        val plan = SharedDictationDelivery.prepare(result.text, original, marker,
+        val plan = SharedDictationDelivery.prepare(cleanedResult, original, marker,
             result.usedFallback, result.outcomePass != null, result.latencyBucket != "unknown")
         currentCoroutineContext().ensureActive()
-        val improved = !result.usedFallback && result.text != original
+        val improved = !result.usedFallback && cleanedResult != original
         val inserted = plan.insert && attemptTextInsertion(insert = {
             if (improved && insertImproved != null) {
                 val plain = SharedDictationDelivery.prepare(original, original, marker, false, false, false).text

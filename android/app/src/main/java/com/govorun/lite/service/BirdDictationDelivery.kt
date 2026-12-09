@@ -37,6 +37,7 @@ internal class BirdDictationDelivery(
     private var releaseTime: Long? = null
     private var targetFailureReported = false
     private val marker = StreamingVoiceMarker(VoiceMarkerPrefs.deliveryMarker(service))
+    private val streamCleaner = TranscriptTextCleaner.Streaming()
     private val transcript = TranscriptDeliverySession(
         mode != BubbleOverlayController.RecordingUiMode.LEGACY || style?.enabled == true,
     )
@@ -99,8 +100,12 @@ internal class BirdDictationDelivery(
     }
 
     suspend fun accept(text: String) {
-        transcript.accept(text)?.let { released ->
-            marker.accept(released)?.let { chunk -> insertStream(Dictionary.applyReplacements(service, chunk)) }
+        streamCleaner.accept(text)?.let { cleaned ->
+            transcript.accept(cleaned)?.let { released ->
+                marker.accept(released)?.let { chunk ->
+                    insertStream(Dictionary.applyReplacements(service, chunk))
+                }
+            }
         }
     }
 
@@ -139,6 +144,13 @@ internal class BirdDictationDelivery(
         try {
             if (!hadText || discarded) return
             sealTarget()
+            streamCleaner.finish()?.let { tail ->
+                transcript.accept(tail)?.let { released ->
+                    marker.accept(released)?.let { chunk ->
+                        insertStream(Dictionary.applyReplacements(service, chunk))
+                    }
+                }
+            }
             val text = transcript.complete()
             if (deferred && text != null) {
                 val current = currentTarget()
