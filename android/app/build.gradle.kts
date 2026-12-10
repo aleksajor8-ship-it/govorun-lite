@@ -151,6 +151,7 @@ kotlin {
 val execuTorchArchive: File by rootProject.extra
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":embedded-keyboard"))
     implementation(files(execuTorchArchive))
     implementation(platform("com.google.firebase:firebase-bom:34.18.0"))

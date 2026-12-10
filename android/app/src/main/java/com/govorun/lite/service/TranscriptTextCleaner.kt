@@ -4,12 +4,25 @@ import java.util.Locale
 
 internal object TranscriptTextCleaner {
 
-    private val punctuation = Regex("""[^\p{L}\p{N}\s]""")
+    private const val HYPHEN_MARKER = '\uE000'
+
+    private val punctuation = Regex("""[^\p{L}\p{N}\s\uE000]""")
+    private val stretchedNu = Regex("""(?iu)(?<![а-яё0-9])ну[-‐‑–—]+у+(?![а-яё0-9])""")
+    private val hesitation = Regex("""(?iu)(?<![\p{L}\p{N}])([эм])[-‐‑–—]\1(?![\p{L}\p{N}])""")
+    private val reduplicated = Regex("""(?iu)(?<![\p{L}\p{N}])([\p{L}\p{N}]+)[-‐‑–—]\1(?![\p{L}\p{N}])""")
     private val spaces = Regex("""\s+""")
+    private val protectedRepeats = setOf("очень", "да", "нет")
 
     private fun normalize(input: String): String =
         input.lowercase(Locale.ROOT)
+            .replace(stretchedNu, "ну")
             .replace('ё', 'е')
+            .replace(hesitation, " ")
+            .let { text ->
+                reduplicated.replace(text) {
+                    "${it.groupValues[1]}$HYPHEN_MARKER${it.groupValues[1]}"
+                }
+            }
             .replace(punctuation, " ")
             .replace(spaces, " ")
             .trim()
@@ -34,7 +47,17 @@ internal object TranscriptTextCleaner {
             text = filler.replace(text, " ")
         }
 
-        return spaces.replace(text, " ").trim()
+        val words = spaces.replace(text, " ").trim()
+            .split(Regex("""\s+"""))
+            .filter { it.isNotEmpty() }
+
+        val result = mutableListOf<String>()
+        for (word in words) {
+            if (result.lastOrNull() == word && word !in protectedRepeats) continue
+            result.add(word)
+        }
+
+        return result.joinToString(" ").replace(HYPHEN_MARKER, '-')
     }
 
     internal class Streaming {
@@ -42,22 +65,23 @@ internal object TranscriptTextCleaner {
 
         fun accept(input: String): String? {
             val normalized = normalize(input)
-
             val combined = listOfNotNull(pendingWord, normalized)
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
 
             if (combined.isBlank()) return null
 
-            val words = combined.split(Regex("""\s+""")).toMutableList()
-
-            pendingWord = if (words.lastOrNull() in setOf("как", "в", "это", "так")) {
-                words.removeAt(words.lastIndex)
-            } else {
-                null
+            val cleaned = clean(combined)
+            if (cleaned.isBlank()) {
+                pendingWord = null
+                return null
             }
 
-            return clean(words.joinToString(" "))
+            val words = cleaned.split(Regex("""\s+"""))
+            pendingWord = words.last()
+
+            return words.dropLast(1)
+                .joinToString(" ")
                 .takeIf { it.isNotEmpty() }
         }
 
