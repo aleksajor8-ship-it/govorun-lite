@@ -81,13 +81,24 @@ pub extern "system" fn Java_com_govorun_lite_shared_SharedDictionary_applySpoken
         let raw: String = env.get_string(&rules).ok()?.into();
         let text: String = env.get_string(&text).ok()?.into();
         let open_lexicon = || {
-            let index = INDEX.get_or_init(|| {
-                let asset = ASSET.get_or_init(|| WordAsset::open(&env, &manager)).as_ref()?;
-                CompactWordIndex::open(asset.bytes())
-            }).as_ref()?;
+            let index = INDEX
+                .get_or_init(|| {
+                    let asset = ASSET
+                        .get_or_init(|| WordAsset::open(&env, &manager))
+                        .as_ref()?;
+                    CompactWordIndex::open(asset.bytes())
+                })
+                .as_ref()?;
             Some(move |word: &str| index.contains(word))
         };
-        let output = govorun_core::dictionary_repository::apply_spoken_rules(&raw, &text, "ru", open_lexicon).ok()?;
+        let output = govorun_core::dictionary_repository::apply_spoken_rules(
+            &raw,
+            &text,
+            "ru",
+            false,
+            open_lexicon,
+        )
+        .ok()?;
         Some(env.new_string(output).ok()?.into_raw())
     }))
     .ok()
